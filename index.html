@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Movies App (Offline-first)</title>
+  </head>
+  <body>
+    <h1>Movies App (Offline-first)</h1>
+    <p>This small app stores data locally using PouchDB and syncs with CouchDB when online.</p>
+
+    <div>
+      <input id="title" placeholder="Movie title">
+      <input id="year" placeholder="Year">
+      <button id="save">Save</button>
+    </div>
+
+    <ul id="list"></ul>
+
+    <script src="https://cdn.jsdelivr.net/npm/pouchdb@8.0.1/dist/pouchdb.min.js"></script>
+    <script>
+      // local browser DB
+      const localDB = new PouchDB('movies_local');
+
+      //  CouchDB
+      const remoteDB = new PouchDB('http://admin:password@127.0.0.1:5984/movies');
+
+      //  two-way sync with auto-retry
+      localDB.sync(remoteDB, { live: true, retry: true });
+
+      // list all docs
+      async function listAll() {
+        const res = await localDB.allDocs({ include_docs: true });
+        const ul = document.getElementById('list');
+        ul.innerHTML = '';
+        res.rows
+          .map(r => r.doc)
+          .filter(d => !d._deleted && !d._id.startsWith('_design/'))
+          .forEach(d => {
+            const title = d.title ?? d.name ?? '(untitled)';
+            const year = (d.release_year ?? d.year ?? '') || '';
+            const li = document.createElement('li');
+            li.textContent = `${title} (${year})`;
+            ul.appendChild(li);
+          });
+      }
+
+      // save new movie
+      document.getElementById('save').onclick = async () => {
+        const t = document.getElementById('title').value.trim();
+        const y = document.getElementById('year').value.trim();
+        if (!t) return alert('Title required');
+        await localDB.put({ _id: 'movie-' + Date.now(), title: t, year: y || undefined });
+        document.getElementById('title').value = '';
+        document.getElementById('year').value = '';
+        listAll();
+      };
+
+      // live refresh
+      localDB.changes({ live: true }).on('change', listAll);
+      listAll();
+    </script>
+  </body>
+</html>
